@@ -1,0 +1,210 @@
+// #########################################################################
+// Set the path to Python3 and the Python script
+var python_path = "C:\\Users\\youve\\anaconda3\\envs\\my_env\\python.exe";
+var script_path = "C:\\Users\\youve\\socials\\Youtube_channel\\Code\\litellm-texstudio-macro\\src\\Writter_assistant\\litellm_script.py";
+// #########################################################################
+
+// #########################################################################
+// Available LLM models - Cloud and Local
+// #########################################################################
+var modelOptions = [
+    "gpt-3.5-turbo",
+    "gpt-4",
+    "gpt-4-turbo",
+    "claude-3-sonnet-20240229",
+    "claude-3-haiku-20240307",
+    "claude-3-opus-20240229",
+    "gemini-pro",
+    "gemini-1.5-pro",
+    "command-nightly",
+    "command-light-nightly"
+];
+
+// Local model providers
+var localProviders = [
+    "Cloud (API-based)",
+    "ollama/",
+    "llamafile/"
+];
+
+// Temperature options
+var temperatureOptions = [
+    "0.1 (Very Conservative)",
+    "0.3 (Conservative)",
+    "0.5 (Balanced)",
+    "0.7 (Creative)",
+    "0.9 (Very Creative)",
+    "1.0 (Maximum)"
+];
+
+// Max tokens options
+var maxTokensOptions = [
+    "500 (Short)",
+    "1000 (Medium)",
+    "2000 (Long)",
+    "4000 (Very Long)",
+    "8000 (Extra Long)"
+];
+
+// Common instruction templates
+var templateInstructions = [
+    "Write a LaTeX section about...",
+    "Generate a bibliography entry for...",
+    "Create a table showing...",
+    "Write equations for...",
+    "Explain the concept of...",
+    "Generate LaTeX code for a figure with...",
+    "Create a theorem environment for...",
+    "Write an abstract summarizing...",
+    "Generate citations in BibTeX format for..."
+];
+
+// Function to extract value from option string
+function extractValue(optionString) {
+    return optionString.split(' ')[0];
+}
+
+// Function to execute a command in the system shell
+function execute(command) {
+    cmd = system(command);
+
+    var menu = app.getManagedMenu("main/macros");
+    var act = app.newManagedAction(menu, "FreeFormAI", "Stop Free Form Assistant");
+    act.triggered.connect(function(){
+        if (cmd) {
+            cmd.terminate();
+        }
+    });
+
+    cmd.standardOutputRead.connect(function(output) {
+        editor.write(output);
+    });
+    
+    cmd.standardErrorRead.connect(function(error) {
+        if (error.trim() !== "") {
+            editor.write("\n% Error: " + error);
+        }
+    });
+    
+    cmd.finished.connect(function(exitCode) {
+        editor.write("\ncleanup...");
+        editor.replace(/cleanup\.\.\.([}\]]*)/g, "", "", "");
+        
+        if (exitCode === 0) {
+            app.setStatusTip("Free Form Assistant completed successfully");
+        } else {
+            app.setStatusTip("Free Form Assistant failed with exit code: " + exitCode);
+        }
+    });
+}
+
+// Main execution logic
+var selectedText = cursor.selectedText();
+var hasSelection = selectedText !== "";
+
+// Create dialog
+dlg = new UniversalInputDialog();
+dlg.setWindowTitle("LiteLLM Free Form Assistant - Configuration");
+
+// Single instruction field
+dlg.add("", "Your instructions (leave empty to use template with selected text):", "instructions");
+
+// Template selection
+dlg.add(templateInstructions, "Template:", "template");
+
+// Output format options
+if (hasSelection) {
+    dlg.add(["Replace selected text", "Write at cursor", "Continue after selected text"], "Output format:", "outputFormat");
+} else {
+    dlg.add(["Write at cursor"], "Output format:", "outputFormat");
+}
+
+// Provider selection
+dlg.add(localProviders, "Choose Provider:", "provider");
+dlg.add("", "Local Model Name (leave empty for cloud):", "localModel");
+dlg.add(modelOptions, "Choose Cloud Model:", "cloudModel");
+
+// Generation parameters
+dlg.add(temperatureOptions, "Choose Temperature:", "temperature");
+dlg.add(maxTokensOptions, "Choose Max Tokens:", "maxTokens");
+
+// Advanced options
+dlg.add(["Yes", "No"], "Enable Streaming:", "streaming");
+dlg.add(["Yes", "No"], "Enable Retry:", "retry");
+dlg.add(["Yes", "No"], "Use Cache (24h):", "useCache");
+dlg.add(["Yes", "No"], "Save to History:", "saveHistory");
+
+dlg.exec();
+
+// Get inputs
+var userInstructions = dlg.get("instructions").toString().trim();
+var selectedTemplate = dlg.get("template").toString();
+var outputFormat = dlg.get("outputFormat").toString();
+var selectedProvider = dlg.get("provider").toString();
+var localModelName = dlg.get("localModel").toString().trim();
+var selectedCloudModel = dlg.get("cloudModel").toString();
+var selectedTemperature = dlg.get("temperature").toString();
+var selectedMaxTokens = dlg.get("maxTokens").toString();
+var selectedStreaming = dlg.get("streaming").toString();
+var selectedRetry = dlg.get("retry").toString();
+var selectedUseCache = dlg.get("useCache").toString();
+var selectedSaveHistory = dlg.get("saveHistory").toString();
+
+// Build final prompt
+var finalPrompt = "";
+var textToSend = "";
+
+if (userInstructions === "") {
+    // Use template
+    if (hasSelection) {
+        finalPrompt = selectedTemplate;
+        textToSend = selectedText;
+    } else {
+        finalPrompt = selectedTemplate;
+        textToSend = "";
+    }
+} else {
+    // Use custom instructions
+    finalPrompt = userInstructions;
+    textToSend = hasSelection ? selectedText : "";
+}
+
+// Validate model selection
+var finalModel = "";
+if (selectedProvider === "Cloud (API-based)") {
+    finalModel = selectedCloudModel;
+} else {
+    if (localModelName !== "") {
+        finalModel = selectedProvider + localModelName;
+    } else {
+        alert("Please enter a local model name when using " + selectedProvider);
+        throw "No local model name provided";
+    }
+}
+
+// Handle output format
+if (hasSelection) {
+    if (outputFormat === "Replace selected text") {
+        editor.write("% Original text replaced\n");
+    } else if (outputFormat === "Continue after selected text") {
+        editor.write(selectedText + "\n\n");
+    }
+    // "Write at cursor" doesn't write anything before
+}
+
+// Escape for command line
+var escapedText = textToSend.replace(/"/g, '\\"').replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
+var escapedPrompt = finalPrompt.replace(/"/g, '\\"').replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
+
+// Extract values
+var temperature = extractValue(selectedTemperature);
+var maxTokens = extractValue(selectedMaxTokens);
+var streamFlag = selectedStreaming === "Yes" ? " --stream" : "";
+var retryFlag = selectedRetry === "Yes" ? " --retry" : "";
+var cacheFlag = selectedUseCache === "Yes" ? " --use-cache" : "";
+var historyFlag = selectedSaveHistory === "Yes" ? " --save-history" : "";
+
+// Build command
+var command = '"' + python_path + '" "' + script_path + '" "' + escapedText + '" --action custom --custom-prompt "' + escapedPrompt + '" --model "' + finalModel + '" --temperature ' + temperature + ' --max-tokens ' + maxTokens + streamFlag + retryFlag + cacheFlag + historyFlag;
+
+execute(command);

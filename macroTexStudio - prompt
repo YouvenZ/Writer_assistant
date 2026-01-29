@@ -1,0 +1,237 @@
+// #########################################################################
+// Set the path to Python3 and the Python script
+var python_path = "C:\\Users\\youve\\anaconda3\\envs\\my_env\\python.exe";
+var script_path = "C:\\Users\\youve\\socials\\Youtube_channel\\Code\\litellm-texstudio-macro\\src\\Writter_assistant\\litellm_script.py";
+// #########################################################################
+
+// #########################################################################
+// Available LLM models - Cloud and Local
+// #########################################################################
+var modelOptions = [
+    "gpt-3.5-turbo",
+    "gpt-4",
+    "gpt-4-turbo",
+    "claude-3-sonnet-20240229",
+    "claude-3-haiku-20240307",
+    "claude-3-opus-20240229",
+    "gemini-pro",
+    "gemini-1.5-pro",
+    "command-nightly",
+    "command-light-nightly"
+];
+
+// Local model providers
+var localProviders = [
+    "Cloud (API-based)",
+    "ollama/",
+    "llamafile/"
+];
+
+// Temperature options
+var temperatureOptions = [
+    "0.1 (Very Conservative)",
+    "0.3 (Conservative)",
+    "0.5 (Balanced)",
+    "0.7 (Creative)",
+    "0.9 (Very Creative)",
+    "1.0 (Maximum)"
+];
+
+// Max tokens options
+var maxTokensOptions = [
+    "500 (Short)",
+    "1000 (Medium)",
+    "2000 (Long)",
+    "4000 (Very Long)"
+];
+
+// #########################################################################
+// This is the prompt library. The promptOption is the display text in the 
+// dropdown and the basePrompt is the command sent to LiteLLM.
+// Just add a new line or change an existing one and the next time you call
+// this macro your new prompt will be available to you.
+// #########################################################################
+var promptOptions = [
+    { promptOption: "improve it", basePrompt: "You are a scientific writer. Improve the following text while maintaining LaTeX formatting. Focus on clarity, grammar, and academic style:\n" },
+    { promptOption: "expand it", basePrompt: "You are a scientific writer. Expand the following text with more detail and examples while maintaining LaTeX formatting:\n" },
+    { promptOption: "continue it", basePrompt: "You are a scientific writer. Continue the following text in the same academic style and maintain LaTeX formatting:\n" },
+    { promptOption: "proofread it", basePrompt: "You are a scientific writer. Proofread the following text. Fix grammar, spelling, and punctuation while preserving LaTeX commands:\n" },
+    { promptOption: "reduce it", basePrompt: "Reduce the following text to its core statements while maintaining LaTeX formatting:\n" },
+    { promptOption: "summarize it", basePrompt: "Create a concise summary of the following text while preserving important LaTeX formatting:\n" },
+    { promptOption: "check its logic", basePrompt: "Check the following text for logical mistakes and inconsistencies:\n" },
+    { promptOption: "explain LaTeX code", basePrompt: "You are a LaTeX expert. Explain the following LaTeX code clearly and concisely:\n" },
+    { promptOption: "translate to Spanish", basePrompt: "Translate the following text to Spanish while preserving all LaTeX commands and formatting exactly:\n" },
+    { promptOption: "translate to French", basePrompt: "Translate the following text to French while preserving all LaTeX commands and formatting exactly:\n" },
+    { promptOption: "translate to German", basePrompt: "Translate the following text to German while preserving all LaTeX commands and formatting exactly:\n" },
+    { promptOption: "review it", basePrompt: "I want you to act as a journal reviewer. You will need to review and critique articles submitted for publication by critically evaluating their research, approach, methodologies, and conclusions and offering constructive criticism on their strengths and weaknesses. My first suggestion request is:\n" },
+    { promptOption: "make it formal", basePrompt: "Rewrite the following text in a formal academic style while maintaining LaTeX formatting:\n" },
+    { promptOption: "simplify it", basePrompt: "Simplify the following text to make it more accessible while preserving the technical accuracy and LaTeX formatting:\n" }
+];
+// #########################################################################
+// From here on, no more adjustments are usually necessary:
+
+// Function to generate a prompt message based on user's selection
+function generatePrompt(promptType) {
+    var basePrompt = "";
+    promptOptions.forEach(function (option) {
+        if (option.promptOption === promptType) {
+            basePrompt = option.basePrompt;
+        }
+    });
+    return basePrompt;
+}
+
+// Function to extract value from option string (e.g., "0.7 (Creative)" -> "0.7")
+function extractValue(optionString) {
+    return optionString.split(' ')[0];
+}
+
+// Function to execute a command in the system shell
+function execute(command) {
+    cmd = system(command);
+
+    var menu = app.getManagedMenu("main/macros");
+    var act = app.newManagedAction(menu, "LiteLLM", "Stop LiteLLM");
+    act.triggered.connect(function(){
+        if (cmd) {
+            cmd.terminate();
+        }
+    });
+
+    // Connect to the standard output stream of the executed command and write the output to the editor
+    cmd.standardOutputRead.connect(function(output) {
+        editor.write(output);
+    });
+    
+    // Handle errors
+    cmd.standardErrorRead.connect(function(error) {
+        if (error.trim() !== "") {
+            editor.write("\n% Error: " + error);
+        }
+    });
+    
+    // Connect to the finished signal of the executed command and perform cleanup
+    cmd.finished.connect(function(exitCode) {
+        editor.write("\ncleanup...");
+        // Replace unwanted closing brackets with empty space
+        editor.replace(/cleanup\.\.\.([}\]]*)/g, "", "", "");
+        
+        if (exitCode === 0) {
+            app.setStatusTip("LiteLLM completed successfully");
+        } else {
+            app.setStatusTip("LiteLLM failed with exit code: " + exitCode);
+        }
+    });
+}
+
+// Main execution logic
+// Get the selected text from the editor
+var selectedText = cursor.selectedText();
+
+// Check if any text is selected
+if (selectedText === "") {
+    alert("Please select some text before running the LiteLLM macro.");
+} else {
+    // Create a dialog box to prompt the user for what to do with the selected text
+    dlg = new UniversalInputDialog();
+    // Set the title of the dialog box
+    dlg.setWindowTitle("LiteLLM Assistant - Configuration");
+    
+    // Add prompt selection
+    dlg.add(promptOptions.map(function(option) { return option.promptOption; }), "What do you want to do with the selected text?", "selectbox");
+    
+    // Add local provider selection
+    dlg.add(localProviders, "Choose Provider:", "provider");
+    
+    // Add local model name input (empty by default)
+    dlg.add("", "Local Model Name (leave empty for cloud):", "localModel");
+    
+    // Add cloud model selection
+    dlg.add(modelOptions, "Choose Cloud Model:", "cloudModel");
+    
+    // Add temperature selection
+    dlg.add(temperatureOptions, "Choose Temperature:", "temperature");
+    
+    // Add max tokens selection
+    dlg.add(maxTokensOptions, "Choose Max Tokens:", "maxTokens");
+    
+    // Add streaming option
+    dlg.add(["Yes", "No"], "Enable Streaming (real-time output):", "streaming");
+    
+    // Add retry option
+    dlg.add(["Yes", "No"], "Enable Retry on Failure:", "retry");
+    
+    // Add cache option
+    dlg.add(["Yes", "No"], "Use Cache (24h):", "useCache");
+    
+    // Add save history option
+    dlg.add(["Yes", "No"], "Save to History:", "saveHistory");
+    
+    // Add checkbox to keep original text
+    dlg.add(["Keep original text", "Replace with AI response only"], "Output format:", "keepOriginal");
+    
+    // Show the newly created and populated dialog box
+    dlg.exec();
+    
+    var promptType = dlg.get("selectbox").toString();
+    var selectedProvider = dlg.get("provider").toString();
+    var localModelName = dlg.get("localModel").toString().trim();
+    var selectedCloudModel = dlg.get("cloudModel").toString();
+    var selectedTemperature = dlg.get("temperature").toString();
+    var selectedMaxTokens = dlg.get("maxTokens").toString();
+    var selectedStreaming = dlg.get("streaming").toString();
+    var selectedRetry = dlg.get("retry").toString();
+    var selectedUseCache = dlg.get("useCache").toString();
+    var selectedSaveHistory = dlg.get("saveHistory").toString();
+    var keepOriginalChoice = dlg.get("keepOriginal").toString();
+    
+    // Check if user cancelled the dialog
+    if (promptType !== "" && promptType !== null) {
+        // Determine the final model to use
+        var finalModel = "";
+        if (selectedProvider === "Cloud (API-based)") {
+            finalModel = selectedCloudModel;
+        } else {
+            // Local provider selected
+            if (localModelName !== "") {
+                finalModel = selectedProvider + localModelName;
+            } else {
+                alert("Please enter a local model name when using " + selectedProvider);
+                throw "No local model name provided";
+            }
+        }
+        
+        // Determine if we should keep the original text
+        var keepOriginal = keepOriginalChoice === "Keep original text";
+        
+        // Write the selected text with a newline if keeping original
+        if (keepOriginal) {
+            editor.write(selectedText + "\n\n");
+            editor.write("% AI Enhancement:\n");
+        } else {
+            editor.write("% Original text replaced by AI response\n");
+        }
+        
+        // Generate the prompt message based on the user's selection
+        var prompt = generatePrompt(promptType);
+        
+        // Escape text for command line (Windows-compatible)
+        var escapedText = selectedText.replace(/"/g, '\\"').replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
+        var escapedPrompt = prompt.replace(/"/g, '\\"').replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
+        
+        // Extract values from option strings
+        var temperature = extractValue(selectedTemperature);
+        var maxTokens = extractValue(selectedMaxTokens);
+        var streamFlag = selectedStreaming === "Yes" ? " --stream" : "";
+        var retryFlag = selectedRetry === "Yes" ? " --retry" : "";
+        var cacheFlag = selectedUseCache === "Yes" ? " --use-cache" : "";
+        var historyFlag = selectedSaveHistory === "Yes" ? " --save-history" : "";
+        var keepOriginalFlag = keepOriginal ? " --keep-original" : "";
+        
+        // Construct the Python command for LiteLLM with all parameters
+        var command = '"' + python_path + '" "' + script_path + '" "' + escapedText + '" --action custom --custom-prompt "' + escapedPrompt + '" --model "' + finalModel + '" --temperature ' + temperature + ' --max-tokens ' + maxTokens + streamFlag + retryFlag + cacheFlag + historyFlag + keepOriginalFlag;
+        
+        // Execute the Python command and capture the output
+        execute(command);
+    }
+}

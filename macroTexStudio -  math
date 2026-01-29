@@ -1,0 +1,248 @@
+// #########################################################################
+// Set the path to Python3 and the Python script
+var python_path = "C:\\Users\\youve\\anaconda3\\envs\\my_env\\python.exe";
+var script_path = "C:\\Users\\youve\\socials\\Youtube_channel\\Code\\litellm-texstudio-macro\\src\\Writter_assistant\\litellm_script.py";
+// #########################################################################
+
+// #########################################################################
+// Available LLM models - Cloud and Local
+// #########################################################################
+var modelOptions = [
+    "gpt-3.5-turbo",
+    "gpt-4",
+    "gpt-4-turbo",
+    "claude-3-sonnet-20240229",
+    "claude-3-haiku-20240307",
+    "claude-3-opus-20240229",
+    "gemini-pro",
+    "gemini-1.5-pro",
+    "command-nightly",
+    "command-light-nightly"
+];
+
+// Local model providers
+var localProviders = [
+    "Cloud (API-based)",
+    "ollama/",
+    "llamafile/"
+];
+
+// Temperature options
+var temperatureOptions = [
+    "0.1 (Very Conservative)",
+    "0.3 (Conservative)",
+    "0.5 (Balanced)",
+    "0.7 (Creative)",
+    "0.9 (Very Creative)",
+    "1.0 (Maximum)"
+];
+
+// Max tokens options
+var maxTokensOptions = [
+    "500 (Short)",
+    "1000 (Medium)",
+    "2000 (Long)",
+    "4000 (Very Long)"
+];
+
+// #########################################################################
+// Math operation options
+// #########################################################################
+var mathOptions = [
+    { option: "Convert natural language to LaTeX", action: "convert" },
+    { option: "Explain this equation", action: "explain" },
+    { option: "Simplify this equation", action: "simplify" },
+    { option: "Suggest equivalent expressions", action: "equivalent" },
+    { option: "Fix/improve this LaTeX math", action: "fix" },
+    { option: "Derive next steps", action: "derive" },
+    { option: "Solve this equation", action: "solve" },
+    { option: "Verify this solution", action: "verify" }
+];
+
+// Function to extract value from option string
+function extractValue(optionString) {
+    return optionString.split(' ')[0];
+}
+
+// Function to execute a command in the system shell
+function execute(command) {
+    cmd = system(command);
+
+    var menu = app.getManagedMenu("main/macros");
+    var act = app.newManagedAction(menu, "MathAsst", "Stop Math Assistant");
+    act.triggered.connect(function(){
+        if (cmd) {
+            cmd.terminate();
+        }
+    });
+
+    // Connect to the standard output stream of the executed command and write the output to the editor
+    cmd.standardOutputRead.connect(function(output) {
+        editor.write(output);
+    });
+    
+    // Handle errors
+    cmd.standardErrorRead.connect(function(error) {
+        if (error.trim() !== "") {
+            editor.write("\n% Error: " + error);
+        }
+    });
+    
+    // Connect to the finished signal of the executed command and perform cleanup
+    cmd.finished.connect(function(exitCode) {
+        editor.write("\ncleanup...");
+        // Replace unwanted closing brackets with empty space
+        editor.replace(/cleanup\.\.\.([}\]]*)/g, "", "", "");
+        
+        if (exitCode === 0) {
+            app.setStatusTip("Math Assistant completed successfully");
+        } else {
+            app.setStatusTip("Math Assistant failed with exit code: " + exitCode);
+        }
+    });
+}
+
+// Main execution logic
+// Get the selected text from the editor
+var selectedText = cursor.selectedText();
+
+// Check if any text is selected
+if (selectedText === "") {
+    alert("Please select a math expression or description before running the Math Assistant.");
+} else {
+    // Create a dialog box for math operation options
+    dlg = new UniversalInputDialog();
+    dlg.setWindowTitle("LiteLLM Math Assistant - Configuration");
+    
+    // Add math operation selection
+    dlg.add(mathOptions.map(function(item) { return item.option; }), "What would you like to do?", "mathOp");
+    
+    // Add local provider selection
+    dlg.add(localProviders, "Choose Provider:", "provider");
+    
+    // Add local model name input (empty by default)
+    dlg.add("", "Local Model Name (leave empty for cloud):", "localModel");
+    
+    // Add cloud model selection
+    dlg.add(modelOptions, "Choose Cloud Model:", "cloudModel");
+    
+    // Add temperature selection
+    dlg.add(temperatureOptions, "Choose Temperature:", "temperature");
+    
+    // Add max tokens selection
+    dlg.add(maxTokensOptions, "Choose Max Tokens:", "maxTokens");
+    
+    // Add streaming option
+    dlg.add(["Yes", "No"], "Enable Streaming (real-time output):", "streaming");
+    
+    // Add retry option
+    dlg.add(["Yes", "No"], "Enable Retry on Failure:", "retry");
+    
+    // Add cache option
+    dlg.add(["Yes", "No"], "Use Cache (24h):", "useCache");
+    
+    // Add save history option
+    dlg.add(["Yes", "No"], "Save to History:", "saveHistory");
+    
+    // Add checkbox to keep original text
+    dlg.add(["Keep original text", "Replace with AI response only"], "Output format:", "keepOriginal");
+    
+    // Show the dialog
+    dlg.exec();
+    
+    var selectedOp = dlg.get("mathOp").toString();
+    var selectedProvider = dlg.get("provider").toString();
+    var localModelName = dlg.get("localModel").toString().trim();
+    var selectedCloudModel = dlg.get("cloudModel").toString();
+    var selectedTemperature = dlg.get("temperature").toString();
+    var selectedMaxTokens = dlg.get("maxTokens").toString();
+    var selectedStreaming = dlg.get("streaming").toString();
+    var selectedRetry = dlg.get("retry").toString();
+    var selectedUseCache = dlg.get("useCache").toString();
+    var selectedSaveHistory = dlg.get("saveHistory").toString();
+    var keepOriginalChoice = dlg.get("keepOriginal").toString();
+    
+    // Check if user cancelled the dialog
+    if (selectedOp !== "" && selectedOp !== null) {
+        // Determine the final model to use
+        var finalModel = "";
+        if (selectedProvider === "Cloud (API-based)") {
+            finalModel = selectedCloudModel;
+        } else {
+            // Local provider selected
+            if (localModelName !== "") {
+                finalModel = selectedProvider + localModelName;
+            } else {
+                alert("Please enter a local model name when using " + selectedProvider);
+                throw "No local model name provided";
+            }
+        }
+        
+        // Find the corresponding action for the selected option
+        var action = "";
+        mathOptions.forEach(function(item) {
+            if (item.option === selectedOp) {
+                action = item.action;
+            }
+        });
+        
+        // Determine if we should keep the original text
+        var keepOriginal = keepOriginalChoice === "Keep original text";
+        
+        // Write the selected text with a newline if keeping original
+        if (keepOriginal) {
+            editor.write(selectedText + "\n\n");
+            editor.write("% Math Assistant Result:\n");
+        } else {
+            editor.write("% Original expression replaced by Math Assistant\n");
+        }
+        
+        // Construct the math prompt based on the selected operation
+        var customPrompt = "";
+        switch(action) {
+            case "convert":
+                customPrompt = "You are a LaTeX math expert. Convert the following natural language description into a proper LaTeX math expression. Return ONLY the LaTeX code without explanations, code blocks, or markdown formatting.";
+                break;
+            case "explain":
+                customPrompt = "You are a LaTeX math expert. Explain the following math expression in plain language, breaking down each component. Include the mathematical meaning and context where this might be used.";
+                break;
+            case "simplify":
+                customPrompt = "You are a LaTeX math expert. Simplify the following LaTeX math expression if possible. Provide the simplified LaTeX code and a brief explanation of the simplification performed.";
+                break;
+            case "equivalent":
+                customPrompt = "You are a LaTeX math expert. Suggest alternative equivalent ways to express the following LaTeX math expression, which might be more elegant or clearer. Provide the alternatives in LaTeX format.";
+                break;
+            case "fix":
+                customPrompt = "You are a LaTeX math expert. Fix or improve the following LaTeX math expression. Correct any syntax errors and suggest better ways to format it. Return ONLY the corrected LaTeX code without explanations.";
+                break;
+            case "derive":
+                customPrompt = "You are a LaTeX math expert. Given the following equation or mathematical statement, show the next logical steps in the derivation or proof. Provide each step with explanation in LaTeX format.";
+                break;
+            case "solve":
+                customPrompt = "You are a LaTeX math expert. Solve the following equation step by step. Show all work and provide the final solution in LaTeX format.";
+                break;
+            case "verify":
+                customPrompt = "You are a LaTeX math expert. Verify if the following mathematical solution is correct. Point out any errors and provide corrections in LaTeX format.";
+                break;
+        }
+        
+        // Escape text for command line (Windows-compatible)
+        var escapedText = selectedText.replace(/"/g, '\\"').replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
+        var escapedPrompt = customPrompt.replace(/"/g, '\\"').replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
+        
+        // Extract values from option strings
+        var temperature = extractValue(selectedTemperature);
+        var maxTokens = extractValue(selectedMaxTokens);
+        var streamFlag = selectedStreaming === "Yes" ? " --stream" : "";
+        var retryFlag = selectedRetry === "Yes" ? " --retry" : "";
+        var cacheFlag = selectedUseCache === "Yes" ? " --use-cache" : "";
+        var historyFlag = selectedSaveHistory === "Yes" ? " --save-history" : "";
+        var keepOriginalFlag = keepOriginal ? " --keep-original" : "";
+        
+        // Construct the Python command for LiteLLM with all parameters
+        var command = '"' + python_path + '" "' + script_path + '" "' + escapedText + '" --action custom --custom-prompt "' + escapedPrompt + '" --model "' + finalModel + '" --temperature ' + temperature + ' --max-tokens ' + maxTokens + streamFlag + retryFlag + cacheFlag + historyFlag + keepOriginalFlag;
+        
+        // Execute the Python command and capture the output
+        execute(command);
+    }
+}

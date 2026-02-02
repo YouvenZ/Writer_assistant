@@ -194,6 +194,7 @@ if (selectedText === "") {
     var selectedUseCache = dlg.get("useCache").toString();
     var selectedSaveHistory = dlg.get("saveHistory").toString();
     var keepOriginalChoice = dlg.get("keepOriginal").toString();
+    var postProcessChoice = dlg.get("postProcess").toString()
     
     // Check if user cancelled the dialog
     if (selectedOp !== "" && selectedOp !== null) {

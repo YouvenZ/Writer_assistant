@@ -1,7 +1,7 @@
 // #########################################################################
 // Set the path to Python3 and the Python script
-var python_path = "C:\\Users\\youve\\anaconda3\\envs\\my_env\\python.exe";
-var script_path = "C:\\Users\\youve\\socials\\Youtube_channel\\Code\\litellm-texstudio-macro\\src\\Writter_assistant\\litellm_script.py";
+var python_path = "/path_to/envs/my_env/python.exe"; // for window users need to use \\ for path contruction. 
+var script_path = "/path_to/Writter_assistant/litellm_script.py";
 // #########################################################################
 
 // #########################################################################
@@ -27,6 +27,10 @@ var localProviders = [
     "llamafile/"
 ];
 
+
+
+
+
 // Temperature options
 var temperatureOptions = [
     "0.1 (Very Conservative)",
@@ -44,6 +48,12 @@ var maxTokensOptions = [
     "2000 (Long)",
     "4000 (Very Long)"
 ];
+
+var postProcessOptions = [
+    "Keep full output",
+    "Extract document body only (remove preamble)"
+];
+
 
 // #########################################################################
 // Math operation options
@@ -65,7 +75,7 @@ function extractValue(optionString) {
 }
 
 // Function to execute a command in the system shell
-function execute(command) {
+function execute(command, extractBodyOnly) {
     cmd = system(command);
 
     var menu = app.getManagedMenu("main/macros");
@@ -94,14 +104,33 @@ function execute(command) {
         // Replace unwanted closing brackets with empty space
         editor.replace(/cleanup\.\.\.([}\]]*)/g, "", "", "");
         
+        // Post-processing: Remove markdown code block markers
+        editor.replace(/```latex\s*/g, "", "", "");
+        editor.replace(/```tex\s*/g, "", "", "");
+        editor.replace(/```\s*/g, "", "", "");
+        
+        // Post-processing: Extract document body only if requested
+        if (extractBodyOnly) {
+            // Remove everything before \begin{document} (including the tag)
+            editor.replace(/^[\s\S]*?\\begin\{document\}\s*/g, "", "", "");
+            // Remove \end{document} and everything after it
+            editor.replace(/\s*\\end\{document\}[\s\S]*$/g, "", "", "");
+            // Also remove common preamble commands that might appear without \begin{document}
+            editor.replace(/\\documentclass(\[.*?\])?\{.*?\}\s*/g, "", "", "");
+            editor.replace(/\\usepackage(\[.*?\])?\{.*?\}\s*/g, "", "", "");
+            editor.replace(/\\title\{.*?\}\s*/g, "", "", "");
+            editor.replace(/\\author\{.*?\}\s*/g, "", "", "");
+            editor.replace(/\\date\{.*?\}\s*/g, "", "", "");
+            editor.replace(/\\maketitle\s*/g, "", "", "");
+        }
+        
         if (exitCode === 0) {
-            app.setStatusTip("Math Assistant completed successfully");
+            app.setStatusTip("LiteLLM completed successfully");
         } else {
-            app.setStatusTip("Math Assistant failed with exit code: " + exitCode);
+            app.setStatusTip("LiteLLM failed with exit code: " + exitCode);
         }
     });
 }
-
 // Main execution logic
 // Get the selected text from the editor
 var selectedText = cursor.selectedText();
@@ -147,6 +176,10 @@ if (selectedText === "") {
     // Add checkbox to keep original text
     dlg.add(["Keep original text", "Replace with AI response only"], "Output format:", "keepOriginal");
     
+    // Add post-processing option for document body extraction
+
+    dlg.add(postProcessOptions, "Post-processing:", "postProcess");
+
     // Show the dialog
     dlg.exec();
     
@@ -242,7 +275,10 @@ if (selectedText === "") {
         // Construct the Python command for LiteLLM with all parameters
         var command = '"' + python_path + '" "' + script_path + '" "' + escapedText + '" --action custom --custom-prompt "' + escapedPrompt + '" --model "' + finalModel + '" --temperature ' + temperature + ' --max-tokens ' + maxTokens + streamFlag + retryFlag + cacheFlag + historyFlag + keepOriginalFlag;
         
+        // Determine if we should extract document body only
+        var extractBodyOnly = postProcessChoice === "Extract document body only (remove preamble)";
+        
         // Execute the Python command and capture the output
-        execute(command);
+        execute(command, extractBodyOnly);
     }
 }

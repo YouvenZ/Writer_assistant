@@ -1,8 +1,7 @@
 // #########################################################################
 // Set the path to Python3 and the Python script
-var python_path = "C:\\Users\\youve\\anaconda3\\envs\\my_env\\python.exe";
-var script_path = "C:\\Users\\youve\\socials\\Youtube_channel\\Code\\litellm-texstudio-macro\\src\\Writter_assistant\\litellm_script.py";
-// #########################################################################
+var python_path = "/path_to/envs/my_env/python.exe"; // for window users need to use \\ for path contruction. 
+var script_path = "/path_to/Writter_assistant/litellm_script.py";// #########################################################################
 
 // #########################################################################
 // Available LLM models - Cloud and Local
@@ -46,6 +45,12 @@ var maxTokensOptions = [
     "8000 (Extra Long)"
 ];
 
+// Post-processing options
+var postProcessOptions = [
+    "Keep full output",
+    "Extract document body only (remove preamble)"
+];
+
 // Common instruction templates
 var templateInstructions = [
     "Write a LaTeX section about...",
@@ -65,7 +70,7 @@ function extractValue(optionString) {
 }
 
 // Function to execute a command in the system shell
-function execute(command) {
+function execute(command, extractBodyOnly) {
     cmd = system(command);
 
     var menu = app.getManagedMenu("main/macros");
@@ -88,12 +93,33 @@ function execute(command) {
     
     cmd.finished.connect(function(exitCode) {
         editor.write("\ncleanup...");
+        // Replace unwanted closing brackets with empty space
         editor.replace(/cleanup\.\.\.([}\]]*)/g, "", "", "");
         
+        // Post-processing: Remove markdown code block markers
+        editor.replace(/```latex\s*/g, "", "", "");
+        editor.replace(/```tex\s*/g, "", "", "");
+        editor.replace(/```\s*/g, "", "", "");
+        
+        // Post-processing: Extract document body only if requested
+        if (extractBodyOnly) {
+            // Remove everything before \begin{document} (including the tag)
+            editor.replace(/^[\s\S]*?\\begin\{document\}\s*/g, "", "", "");
+            // Remove \end{document} and everything after it
+            editor.replace(/\s*\\end\{document\}[\s\S]*$/g, "", "", "");
+            // Also remove common preamble commands that might appear without \begin{document}
+            editor.replace(/\\documentclass(\[.*?\])?\{.*?\}\s*/g, "", "", "");
+            editor.replace(/\\usepackage(\[.*?\])?\{.*?\}\s*/g, "", "", "");
+            editor.replace(/\\title\{.*?\}\s*/g, "", "", "");
+            editor.replace(/\\author\{.*?\}\s*/g, "", "", "");
+            editor.replace(/\\date\{.*?\}\s*/g, "", "", "");
+            editor.replace(/\\maketitle\s*/g, "", "", "");
+        }
+        
         if (exitCode === 0) {
-            app.setStatusTip("Free Form Assistant completed successfully");
+            app.setStatusTip("LiteLLM completed successfully");
         } else {
-            app.setStatusTip("Free Form Assistant failed with exit code: " + exitCode);
+            app.setStatusTip("LiteLLM failed with exit code: " + exitCode);
         }
     });
 }
@@ -134,6 +160,9 @@ dlg.add(["Yes", "No"], "Enable Retry:", "retry");
 dlg.add(["Yes", "No"], "Use Cache (24h):", "useCache");
 dlg.add(["Yes", "No"], "Save to History:", "saveHistory");
 
+// Post-processing option
+dlg.add(postProcessOptions, "Post-processing:", "postProcess");
+
 dlg.exec();
 
 // Get inputs
@@ -149,6 +178,7 @@ var selectedStreaming = dlg.get("streaming").toString();
 var selectedRetry = dlg.get("retry").toString();
 var selectedUseCache = dlg.get("useCache").toString();
 var selectedSaveHistory = dlg.get("saveHistory").toString();
+var postProcessChoice = dlg.get("postProcess").toString();
 
 // Build final prompt
 var finalPrompt = "";
@@ -192,7 +222,6 @@ if (hasSelection) {
     // "Write at cursor" doesn't write anything before
 }
 
-// Escape for command line
 var escapedText = textToSend.replace(/"/g, '\\"').replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
 var escapedPrompt = finalPrompt.replace(/"/g, '\\"').replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
 
@@ -204,7 +233,16 @@ var retryFlag = selectedRetry === "Yes" ? " --retry" : "";
 var cacheFlag = selectedUseCache === "Yes" ? " --use-cache" : "";
 var historyFlag = selectedSaveHistory === "Yes" ? " --save-history" : "";
 
-// Build command
-var command = '"' + python_path + '" "' + script_path + '" "' + escapedText + '" --action custom --custom-prompt "' + escapedPrompt + '" --model "' + finalModel + '" --temperature ' + temperature + ' --max-tokens ' + maxTokens + streamFlag + retryFlag + cacheFlag + historyFlag;
+// Build command - handle empty text by providing a placeholder or using the prompt as text
+var command;
+if (textToSend.trim() === "") {
+    // When no text is selected, pass a space or use the prompt directly as the text argument
+    command = '"' + python_path + '" "' + script_path + '" " " --action custom --custom-prompt "' + escapedPrompt + '" --model "' + finalModel + '" --temperature ' + temperature + ' --max-tokens ' + maxTokens + streamFlag + retryFlag + cacheFlag + historyFlag;
+} else {
+    command = '"' + python_path + '" "' + script_path + '" "' + escapedText + '" --action custom --custom-prompt "' + escapedPrompt + '" --model "' + finalModel + '" --temperature ' + temperature + ' --max-tokens ' + maxTokens + streamFlag + retryFlag + cacheFlag + historyFlag;
+}
 
-execute(command);
+// Determine if we should extract document body only
+var extractBodyOnly = postProcessChoice === "Extract document body only (remove preamble)";
+
+execute(command, extractBodyOnly);

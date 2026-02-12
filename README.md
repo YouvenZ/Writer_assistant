@@ -28,7 +28,7 @@
 <div align="center">
 
 <!-- Replace VIDEO_ID with your actual YouTube video ID -->
-[![Watch the Demo](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://www.youtube.com/watch?v=VIDEO_ID)
+[![Watch the Demo](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://www.youtube.com/watch?v=o1GaiDhBfts)
 
 *Click to watch the full tutorial on YouTube*
 

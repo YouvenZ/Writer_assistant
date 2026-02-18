@@ -9,11 +9,7 @@
 [![TeXstudio](https://img.shields.io/badge/TeXstudio-4.x+-008080?style=for-the-badge&logo=latex&logoColor=white)](https://www.texstudio.org/)
 [![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
 
-<br/>
 
-<img src="https://raw.githubusercontent.com/YouvenZ/Writer_assistant/main/assets/logo.png" alt="LiteLLM TeXstudio Assistant Logo" width="200"/>
-
-<br/>
 
 **Transform your LaTeX writing experience with the power of AI**
 
@@ -28,7 +24,7 @@
 <div align="center">
 
 <!-- Replace VIDEO_ID with your actual YouTube video ID -->
-[![Watch the Demo](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://www.youtube.com/watch?v=o1GaiDhBfts)
+[![Watch the Demo](https://img.youtube.com/vi/o1GaiDhBfts/maxresdefault.jpg)](https://www.youtube.com/watch?v=o1GaiDhBfts)
 
 *Click to watch the full tutorial on YouTube*
 
